@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <title>M银行客户数据分析看板</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <!-- SheetJS：用于解析 xls/xlsx/csv -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: radial-gradient(circle at top, #1d4ed8 0%, #020617 40%, #000000 100%);
+            min-height: 100vh;
+            padding: 20px;
+            color: #f9fafb;
+        }
+
+        .dashboard {
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+
+        .header {
+            background: rgba(15, 23, 42, 0.9);
+            padding: 26px 30px;
+            border-radius: 18px;
+            box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+            margin-bottom: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border: 1px solid rgba(251, 191, 36, 0.35);
+            backdrop-filter: blur(12px);
+        }
+
+        .header-left {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .header-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: linear-gradient(90deg, #fbbf24, #fde68a);
+            color: #1f2933;
+            font-size: 12px;
+            font-weight: 700;
+            padding: 4px 12px;
+            border-radius: 999px;
+        }
+
+        .header-badge span {
+            font-size: 14px;
+        }
+
+        .header h1 {
+            color: #f9fafb;
+            font-size: 30px;
+            font-weight: 800;
+            letter-spacing: 1px;
+        }
+
+        .header p {
+            color: #9ca3af;
+            font-size: 14px;
+        }
+
+        .header-right {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            align-items: flex-end;
+        }
+
+        .file-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 18px;
+            background: linear-gradient(135deg, #fbbf24, #f59e0b);
+            color: #111827;
+            font-size: 14px;
+            font-weight: 700;
+            border-radius: 999px;
+            cursor: pointer;
+            box-shadow: 0 10px 25px rgba(251, 191, 36, 0.4);
+            border: none;
+        }
+
+        .file-label span {
+            font-size: 16px;
+        }
+
+        #fileInput {
+            display: none;
+        }
+
+        .file-hint {
+            font-size: 12px;
+            color: #e5e7eb;
+            opacity: 0.85;
+        }
+
+        .filters {
+            background: rgba(15, 23, 42, 0.92);
+            padding: 20px 24px;
+            border-radius: 16px;
+            box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+            margin-bottom: 22px;
+            border: 1px solid rgba(55, 65, 81, 0.8);
+        }
+
+        .filters-title {
+            font-size: 14px;
+            font-weight: 700;
+            color: #e5e7eb;
+            margin-bottom: 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .filters-title small {
+            font-weight: 400;
+            color: #9ca3af;
+        }
+
+        .filter-group {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 16px;
+        }
+
+        .filter-item {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .filter-item label {
+            color: #e5e7eb;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .filter-item select {
+            padding: 8px 12px;
+            border-radius: 999px;
+            border: 1px solid #4b5563;
+            background: #020617;
+            color: #e5e7eb;
+            font-size: 13px;
+            outline: none;
+            transition: all 0.2s;
+        }
+
+        .filter-item select:focus {
+            border-color: #fbbf24;
+            box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.7);
+        }
+
+        .btn-reset {
+            padding: 8px 16px;
+            border-radius: 999px;
+            border: 1px solid rgba(148, 163, 184, 0.8);
+            background: transparent;
+            color: #e5e7eb;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-reset:hover {
+            background: rgba(148, 163, 184, 0.18);
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 18px;
+            margin-bottom: 22px;
+        }
+
+        .stat-card {
+            background: radial-gradient(circle at top left, rgba(251, 191, 36, 0.14), rgba(15, 23, 42, 0.98));
+            border-radius: 18px;
+            padding: 18px 20px;
+            box-shadow: 0 14px 30px rgba(0, 0, 0, 0.6);
+            border: 1px solid rgba(55, 65, 81, 0.85);
+        }
+
+        .stat-card h3 {
+            font-size: 12px;
+            font-weight: 600;
+            color: #9ca3af;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin-bottom: 10px;
+        }
+
+        .stat-value {
+            font-size: 28px;
+            font-weight: 800;
+            color: #f9fafb;
+            margin-bottom: 6px;
+        }
+
+        .stat-change {
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .stat-change.positive {
+            color: #4ade80;
+        }
+
+        .stat-change.negative {
+            color: #f97373;
+        }
+
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+            gap: 20px;
+            margin-bottom: 22px;
+        }
+
+        .chart-card {
+            background: rgba(15, 23, 42, 0.96);
+            border-radius: 18px;
+            padding: 18px 20px;
+            box-shadow: 0 16px 35px rgba(0, 0, 0, 0.6);
+            border: 1px solid rgba(55, 65, 81, 0.85);
+        }
+
+        .chart-card h2 {
+            font-size: 15px;
+            font-weight: 700;
+            color: #e5e7eb;
+            margin-bottom: 14px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid rgba(55, 65, 81, 0.85);
+        }
+
+        .chart-container {
+            position: relative;
+            height: 280px;
+        }
+
+        .table-card {
+            background: rgba(15, 23, 42, 0.96);
+            border-radius: 18px;
+            padding: 18px 20px;
+            box-shadow: 0 16px 35px rgba(0, 0, 0, 0.65);
+            border: 1px solid rgba(55, 65, 81, 0.85);
+            overflow-x: auto;
+            margin-bottom: 10px;
+        }
+
+        .table-card h2 {
+            font-size: 15px;
+            font-weight: 700;
+            color: #e5e7eb;
+            margin-bottom: 12px;
+        }
+
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        .data-table thead {
+            background: rgba(15, 23, 42, 0.98);
+        }
+
+        .data-table th {
+            padding: 10px 12px;
+            text-align: left;
+            color: #e5e7eb;
+            font-weight: 600;
+            border-bottom: 1px solid rgba(55, 65, 81, 0.9);
+            white-space: nowrap;
+        }
+
+        .data-table td {
+            padding: 8px 12px;
+            border-bottom: 1px solid rgba(31, 41, 55, 0.8);
+            color: #e5e7eb;
+            white-space: nowrap;
+        }
+
+        .data-table tbody tr:hover {
+            background: rgba(15, 23, 42, 0.9);
+        }
+
+        .badge {
+            padding: 2px 9px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .badge-success {
+            background: rgba(34, 197, 94, 0.2);
+            color: #bbf7d0;
+        }
+
+        .badge-warning {
+            background: rgba(251, 191, 36, 0.18);
+            color: #facc15;
+        }
+
+        .badge-danger {
+            background: rgba(248, 113, 113, 0.2);
+            color: #fecaca;
+        }
+
+        .empty-hint {
+            font-size: 13px;
+            color: #9ca3af;
+            margin-top: 4px;
+        }
+
+        @media (max-width: 900px) {
+            .header {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 12px;
+            }
+            .header-right {
+                align-items: flex-start;
+            }
+            .charts-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+
+<body>
+<div class="dashboard">
+    <!-- 顶部标题区 -->
+    <div class="header">
+        <div class="header-left">
+            <div class="header-badge">
+                <span>🏦</span> <span>M银行 · 客户数据洞察</span>
+            </div>
+            <h1>M银行客户数据分析看板</h1>
+            <p>支持上传 Excel / CSV 客户数据，实时生成画像与风险分析</p>
+        </div>
+        <div class="header-right">
+            <label class="file-label" for="fileInput">
+                <span>📁</span> 上传数据文件（CSV / XLS / XLSX）
+            </label>
+            <input id="fileInput" type="file" accept=".csv,.xls,.xlsx" />
+            <div class="file-hint">
+                首行请为表头，建议包含：客户ID、年龄、性别、学历、月收入（元）、信贷额度（元）等字段
+            </div>
+        </div>
+    </div>
+
+    <!-- 筛选区 -->
+    <div class="filters">
+        <div class="filters-title">
+            <span>筛选条件</span>
+            <small>可按人群维度细分客户画像，统计卡片和图表会自动联动更新</small>
+        </div>
+        <div class="filter-group">
+            <div class="filter-item">
+                <label>性别</label>
+                <select id="filterGender">
+                    <option value="all">全部</option>
+                    <option value="男">男</option>
+                    <option value="女">女</option>
+                </select>
+            </div>
+            <div class="filter-item">
+                <label>学历</label>
+                <select id="filterEducation">
+                    <option value="all">全部</option>
+                    <option value="高中及以下">高中及以下</option>
+                    <option value="大专">大专</option>
+                    <option value="本科">本科</option>
+                    <option value="硕士及以上">硕士及以上</option>
+                </select>
+            </div>
+            <div class="filter-item">
+                <label>逾期次数</label>
+                <select id="filterOverdue">
+                    <option value="all">全部</option>
+                    <option value="0次">0次</option>
+                    <option value="1-2次">1-2次</option>
+                    <option value="3次及以上">3次及以上</option>
+                </select>
+            </div>
+            <div class="filter-item">
+                <label>客户类型</label>
+                <select id="filterCustomerType">
+                    <option value="all">全部</option>
+                    <option value="新客户">新客户</option>
+                    <option value="老客户">老客户</option>
+                </select>
+            </div>
+            <div class="filter-item">
+                <label>消费场景</label>
+                <select id="filterScene">
+                    <option value="all">全部</option>
+                    <option value="日常消费">日常消费</option>
+                    <option value="教育医疗">教育医疗</option>
+                    <option value="旅游娱乐">旅游娱乐</option>
+                    <option value="家电数码">家电数码</option>
+                </select>
+            </div>
+            <div class="filter-item" style="align-items:flex-end;">
+                <button class="btn-reset" onclick="resetFilters()">重置筛选</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 统计卡片 -->
+    <div class="stats-grid">
+        <div class="stat-card">
+            <h3>总客户数</h3>
+            <div class="stat-value" id="totalCustomers">0</div>
+            <div class="stat-change">筛选后样本量</div>
+        </div>
+        <div class="stat-card">
+            <h3>平均月收入</h3>
+            <div class="stat-value" id="avgIncome">¥0</div>
+            <div class="stat-change" id="incomeChange">-</div>
+        </div>
+        <div class="stat-card">
+            <h3>平均信贷额度</h3>
+            <div class="stat-value" id="avgCredit">¥0</div>
+            <div class="stat-change" id="creditChange">-</div>
+        </div>
+        <div class="stat-card">
+            <h3>平均额度使用率</h3>
+            <div class="stat-value" id="avgUtilization">0%</div>
+            <div class="stat-change" id="utilizationChange">-</div>
+        </div>
+    </div>
+
+    <!-- 图表区 -->
+    <div class="charts-grid">
+        <div class="chart-card">
+            <h2>性别分布</h2>
+            <div class="chart-container"><canvas id="genderChart"></canvas></div>
+        </div>
+        <div class="chart-card">
+            <h2>学历分布</h2>
+            <div class="chart-container"><canvas id="educationChart"></canvas></div>
+        </div>
+        <div class="chart-card">
+            <h2>年龄段分布</h2>
+            <div class="chart-container"><canvas id="ageChart"></canvas></div>
+        </div>
+        <div class="chart-card">
+            <h2>逾期风险分布</h2>
+            <div class="chart-container"><canvas id="overdueChart"></canvas></div>
+        </div>
+        <div class="chart-card">
+            <h2>消费场景构成</h2>
+            <div class="chart-container"><canvas id="sceneChart"></canvas></div>
+        </div>
+        <div class="chart-card">
+            <h2>收入 vs 信贷额度</h2>
+            <div class="chart-container"><canvas id="scatterChart"></canvas></div>
+        </div>
+    </div>
+
+    <!-- 明细表 -->
+    <div class="table-card">
+        <h2>客户明细（前 20 条）</h2>
+        <table class="data-table">
+            <thead>
+            <tr>
+                <th>客户ID</th>
+                <th>年龄</th>
+                <th>性别</th>
+                <th>学历</th>
+                <th>月收入（元）</th>
+                <th>信贷额度（元）</th>
+                <th>额度使用率</th>
+                <th>逾期次数</th>
+                <th>消费场景</th>
+            </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+        </table>
+        <div class="empty-hint" id="emptyHint">请先上传数据文件，或检查筛选条件是否过于严格。</div>
+    </div>
+</div>
+
+<script>
+    let rawData = [];
+    let filteredData = [];
+    let charts = {};
+
+    const colors = {
+        blueGold: ['#60a5fa', '#fbbf24', '#22d3ee', '#a855f7'],
+        gender: ['#60a5fa', '#fbbf24'],
+        education: ['#38bdf8', '#60a5fa', '#fbbf24', '#facc15'],
+        overdue: ['#22c55e', '#fbbf24', '#f97373'],
+        scene: ['#60a5fa', '#fbbf24', '#22d3ee', '#a855f7']
+    };
+
+    // ---------- 文件上传处理：支持 xls/xlsx/csv ----------
+    document.getElementById('fileInput').addEventListener('change', handleFileUpload);
+
+    function handleFileUpload(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const fileName = file.name.toLowerCase();
+
+        if (fileName.endsWith('.csv')) {
+            const reader = new FileReader();
+            reader.onload = e => {
+                const text = e.target.result;
+                const data = parseCsv(text);
+                applyNewData(data);
+            };
+            reader.readAsText(file, 'utf-8');
+        } else if (fileName.endsWith('.xls') || fileName.endsWith('.xlsx')) {
+            const reader = new FileReader();
+            reader.onload = e => {
+                const dataArray = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(dataArray, { type: 'array' });
+                const sheetName = workbook.SheetNames[0];
+                const worksheet = workbook.Sheets[sheetName];
+                const jsonData = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+                const data = normalizeExcelData(jsonData);
+                applyNewData(data);
+            };
+            reader.readAsArrayBuffer(file);
+        } else {
+            alert('仅支持 CSV / XLS / XLSX 文件，请重新选择。');
+        }
+    }
+
+    // 将 Excel 解析出的 JSON 统一为需要的字段格式
+    function normalizeExcelData(jsonData) {
+        if (!jsonData || jsonData.length === 0) return [];
+
+        const numericCols = ["年龄", "月收入（元）", "信贷额度（元）",
+            "实际使用额度（元）", "月均消费笔数", "额度使用率"];
+
+        return jsonData.map(row => {
+            const newRow = { ...row };
+            numericCols.forEach(col => {
+                if (newRow[col] !== undefined && newRow[col] !== "") {
+                    newRow[col] = Number(newRow[col]);
+                }
+            });
+            return newRow;
+        });
+    }
+
+    function applyNewData(data) {
+        if (!data || data.length === 0) {
+            alert('文件内容为空或解析失败，请检查表头和数据格式。');
+            return;
+        }
+        rawData = data;
+        filteredData = data;
+        updateDashboard();
+        alert(`数据上传成功！共导入 ${data.length} 条记录。`);
+    }
+
+    // ---------- CSV 解析：支持引号与逗号 ----------
+    function csvLineToArray(line) {
+        const result = [];
+        let current = '';
+        let inQuotes = false;
+
+        for (let i = 0; i < line.length; i++) {
+            const ch = line[i];
+            if (ch === '"') {
+                if (inQuotes && line[i + 1] === '"') {
+                    current += '"';
+                    i++;
+                } else {
+                    inQuotes = !inQuotes;
+                }
+            } else if (ch === ',' && !inQuotes) {
+                result.push(current);
+                current = '';
+            } else {
+                current += ch;
+            }
+        }
+        result.push(current);
+        return result;
+    }
+
+    function parseCsv(text) {
+        const lines = text.replace(/\r/g, '').split('\n');
+        const cleaned = lines.filter((l, idx) => !(idx === 0 || idx === lines.length - 1) || l.trim() !== '');
+        if (cleaned.length < 2) return [];
+
+        const header = csvLineToArray(cleaned[0]).map(h => h.trim());
+        const numericCols = ["年龄", "月收入（元）", "信贷额度（元）",
+            "实际使用额度（元）", "月均消费笔数", "额度使用率"];
+
+        const data = [];
+        for (let i = 1; i < cleaned.length; i++) {
+            const line = cleaned[i];
+            if (!line.trim()) continue;
+            const cols = csvLineToArray(line);
+            if (cols.every(c => c.trim() === '')) continue;
+
+            const row = {};
+            header.forEach((h, idx) => {
+                const key = h;
+                const value = cols[idx] !== undefined ? cols[idx].trim() : "";
+                if (numericCols.includes(key)) {
+                    row[key] = value === '' ? NaN : Number(value);
+                } else {
+                    row[key] = value;
+                }
+            });
+            data.push(row);
+        }
+        return data;
+    }
+
+    // ---------- 筛选 ----------
+    function filterData() {
+        if (!rawData || rawData.length === 0) {
+            filteredData = [];
+            updateDashboard();
+            return;
+        }
+
+        const gender = document.getElementById('filterGender').value;
+        const education = document.getElementById('filterEducation').value;
+        const overdue = document.getElementById('filterOverdue').value;
+        const customerType = document.getElementById('filterCustomerType').value;
+        const scene = document.getElementById('filterScene').value;
+
+        filteredData = rawData.filter(item => {
+            return (gender === 'all' || item.性别 === gender) &&
+                (education === 'all' || item.学历 === education) &&
+                (overdue === 'all' || item.逾期次数 === overdue) &&
+                (customerType === 'all' || item.客户类型 === customerType) &&
+                (scene === 'all' || item.消费场景 === scene);
+        });
+
+        updateDashboard();
+    }
+
+    function resetFilters() {
+        document.getElementById('filterGender').value = 'all';
+        document.getElementById('filterEducation').value = 'all';
+        document.getElementById('filterOverdue').value = 'all';
+        document.getElementById('filterCustomerType').value = 'all';
+        document.getElementById('filterScene').value = 'all';
+        filteredData = rawData;
+        updateDashboard();
+    }
+
+    // ---------- 更新仪表板 ----------
+    function updateDashboard() {
+        updateStats();
+        updateCharts();
+        updateTable();
+    }
+
+    // 统计卡片
+    function updateStats() {
+        const totalElem = document.getElementById('totalCustomers');
+        const avgIncomeElem = document.getElementById('avgIncome');
+        const avgCreditElem = document.getElementById('avgCredit');
+        const avgUtilElem = document.getElementById('avgUtilization');
+
+        if (!filteredData || filteredData.length === 0) {
+            totalElem.textContent = '0';
+            avgIncomeElem.textContent = '¥0';
+            avgCreditElem.textContent = '¥0';
+            avgUtilElem.textContent = '0%';
+            document.getElementById('incomeChange').textContent = '-';
+            document.getElementById('creditChange').textContent = '-';
+            document.getElementById('utilizationChange').textContent = '-';
+            document.getElementById('incomeChange').className = 'stat-change';
+            document.getElementById('creditChange').className = 'stat-change';
+            document.getElementById('utilizationChange').className = 'stat-change';
+            return;
+        }
+
+        const total = filteredData.length;
+        const sumIncome = filteredData.reduce((sum, item) => sum + (Number(item['月收入（元）']) || 0), 0);
+        const sumCredit = filteredData.reduce((sum, item) => sum + (Number(item['信贷额度（元）']) || 0), 0);
+        const sumUtil = filteredData.reduce((sum, item) => sum + (Number(item['额度使用率']) || 0), 0);
+
+        const avgIncome = sumIncome / total;
+        const avgCredit = sumCredit / total;
+        const avgUtil = sumUtil / total;
+
+        totalElem.textContent = total;
+        avgIncomeElem.textContent = '¥' + Math.round(avgIncome).toLocaleString();
+        avgCreditElem.textContent = '¥' + Math.round(avgCredit).toLocaleString();
+        avgUtilElem.textContent = avgUtil.toFixed(1) + '%';
+
+        if (!rawData || rawData.length === 0) {
+            document.getElementById('incomeChange').textContent = '-';
+            document.getElementById('creditChange').textContent = '-';
+            document.getElementById('utilizationChange').textContent = '-';
+            return;
+        }
+
+        const t = rawData.length;
+        const totalAvgIncome = rawData.reduce((s, x) => s + (Number(x['月收入（元）']) || 0), 0) / t;
+        const totalAvgCredit = rawData.reduce((s, x) => s + (Number(x['信贷额度（元）']) || 0), 0) / t;
+        const totalAvgUtil = rawData.reduce((s, x) => s + (Number(x['额度使用率']) || 0), 0) / t;
+
+        const incomeChange = ((avgIncome - totalAvgIncome) / totalAvgIncome * 100).toFixed(1);
+        const creditChange = ((avgCredit - totalAvgCredit) / totalAvgCredit * 100).toFixed(1);
+        const utilChange = ((avgUtil - totalAvgUtil) / totalAvgUtil * 100).toFixed(1);
+
+        updateChangeElement('incomeChange', incomeChange);
+        updateChangeElement('creditChange', creditChange);
+        updateChangeElement('utilizationChange', utilChange);
+    }
+
+    function updateChangeElement(id, value) {
+        const el = document.getElementById(id);
+        if (!isFinite(value)) {
+            el.textContent = '-';
+            el.className = 'stat-change';
+            return;
+        }
+        const num = Number(value);
+        const prefix = num > 0 ? '+' : '';
+        el.textContent = `${prefix}${num}% vs 总体`;
+        el.className = 'stat-change ' + (num >= 0 ? 'positive' : 'negative');
+    }
+
+    // ---------- 图表 ----------
+    function updateCharts() {
+        createGenderChart();
+        createEducationChart();
+        createAgeChart();
+        createOverdueChart();
+        createSceneChart();
+        createScatterChart();
+    }
+
+    function updateOrCreateChart(canvasId, config) {
+        if (!document.getElementById(canvasId)) return;
+        if (charts[canvasId]) {
+            charts[canvasId].destroy();
+        }
+        const ctx = document.getElementById(canvasId).getContext('2d');
+        charts[canvasId] = new Chart(ctx, config);
+    }
+
+    function createGenderChart() {
+        const genderData = {};
+        filteredData.forEach(item => {
+            if (!item.性别) return;
+            genderData[item.性别] = (genderData[item.性别] || 0) + 1;
+        });
+        updateOrCreateChart('genderChart', {
+            type: 'doughnut',
+            data: {
+                labels: Object.keys(genderData),
+                datasets: [{
+                    data: Object.values(genderData),
+                    backgroundColor: colors.gender,
+                    borderWidth: 0
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: 'bottom', labels: { color: '#e5e7eb' } } }
+            }
+        });
+    }
+
+    function createEducationChart() {
+        const eduData = {};
+        filteredData.forEach(item => {
+            if (!item.学历) return;
+            eduData[item.学历] = (eduData[item.学历] || 0) + 1;
+        });
+        updateOrCreateChart('educationChart', {
+            type: 'bar',
+            data: {
+                labels: Object.keys(eduData),
+                datasets: [{
+                    label: '人数',
+                    data: Object.values(eduData),
+                    backgroundColor: colors.education,
+                    borderRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { ticks: { color: '#e5e7eb' } },
+                    y: { beginAtZero: true, ticks: { color: '#e5e7eb' } }
+                }
+            }
+        });
+    }
+
+    function createAgeChart() {
+        const ages = filteredData.map(x => Number(x.年龄)).filter(a => !isNaN(a));
+        const bins = [0, 30, 40, 50, 60, 150];
+        const labels = ['<30', '30-40', '40-50', '50-60', '60+'];
+        const counts = new Array(labels.length).fill(0);
+        ages.forEach(a => {
+            for (let i = 0; i < bins.length - 1; i++) {
+                if (a > bins[i] && a <= bins[i + 1]) {
+                    counts[i]++;
+                    break;
+                }
+            }
+        });
+        updateOrCreateChart('ageChart', {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: '人数',
+                    data: counts,
+                    backgroundColor: colors.blueGold[0],
+                    borderRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { ticks: { color: '#e5e7eb' } },
+                    y: { beginAtZero: true, ticks: { color: '#e5e7eb' } }
+                }
+            }
+        });
+    }
+
+    function createOverdueChart() {
+        const odData = {};
+        filteredData.forEach(item => {
+            if (!item.逾期次数) return;
+            odData[item.逾期次数] = (odData[item.逾期次数] || 0) + 1;
+        });
+        const labels = ['0次', '1-2次', '3次及以上'];
+        const data = labels.map(l => odData[l] || 0);
+        updateOrCreateChart('overdueChart', {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: '人数',
+                    data: data,
+                    backgroundColor: colors.overdue,
+                    borderRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { ticks: { color: '#e5e7eb' } },
+                    y: { beginAtZero: true, ticks: { color: '#e5e7eb' } }
+                }
+            }
+        });
+    }
+
+    function createSceneChart() {
+        const sceneData = {};
+        filteredData.forEach(item => {
+            if (!item.消费场景) return;
+            sceneData[item.消费场景] = (sceneData[item.消费场景] || 0) + 1;
+        });
+        updateOrCreateChart('sceneChart', {
+            type: 'pie',
+            data: {
+                labels: Object.keys(sceneData),
+                datasets: [{
+                    data: Object.values(sceneData),
+                    backgroundColor: colors.scene,
+                    borderWidth: 0
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: 'bottom', labels: { color: '#e5e7eb' } } }
+            }
+        });
+    }
+
+    function createScatterChart() {
+        const pts = filteredData
+            .filter(x => x['月收入（元）'] !== undefined && x['信贷额度（元）'] !== undefined)
+            .map(x => ({
+                x: Number(x['月收入（元）']) || 0,
+                y: Number(x['信贷额度（元）']) || 0
+            }));
+        updateOrCreateChart('scatterChart', {
+            type: 'scatter',
+            data: {
+                datasets: [{
+                    label: '收入 vs 额度',
+                    data: pts,
+                    backgroundColor: 'rgba(96,165,250,0.7)',
+                    borderColor: '#60a5fa',
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { labels: { color: '#e5e7eb' } } },
+                scales: {
+                    x: {
+                        title: { display: true, text: '月收入（元）', color: '#e5e7eb' },
+                        ticks: { color: '#e5e7eb' }
+                    },
+                    y: {
+                        title: { display: true, text: '信贷额度（元）', color: '#e5e7eb' },
+                        ticks: { color: '#e5e7eb' }
+                    }
+                }
+            }
+        });
+    }
+
+    // ---------- 表格 ----------
+    function updateTable() {
+        const tbody = document.getElementById('tableBody');
+        const hint = document.getElementById('emptyHint');
+        tbody.innerHTML = '';
+
+        if (!filteredData || filteredData.length === 0) {
+            hint.style.display = 'block';
+            return;
+        }
+        hint.style.display = 'none';
+
+        filteredData.slice(0, 20).forEach(item => {
+            const tr = document.createElement('tr');
+
+            let overdueClass = 'badge-success';
+            if (item.逾期次数 === '1-2次') overdueClass = 'badge-warning';
+            if (item.逾期次数 === '3次及以上') overdueClass = 'badge-danger';
+
+            tr.innerHTML = `
+                <td>${item.客户ID ?? ''}</td>
+                <td>${item.年龄 ?? ''}</td>
+                <td>${item.性别 ?? ''}</td>
+                <td>${item.学历 ?? ''}</td>
+                <td>${item['月收入（元）'] != null ? '¥' + Number(item['月收入（元）']).toLocaleString() : ''}</td>
+                <td>${item['信贷额度（元）'] != null ? '¥' + Number(item['信贷额度（元）']).toLocaleString() : ''}</td>
+                <td>${item['额度使用率'] != null && item['额度使用率'] !== '' ? Number(item['额度使用率']).toFixed(1) + '%' : ''}</td>
+                <td><span class="badge ${overdueClass}">${item.逾期次数 ?? ''}</span></td>
+                <td>${item.消费场景 ?? ''}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+
+    // 初始空界面
+    updateDashboard();
+
+    // 绑定筛选事件
+    document.getElementById('filterGender').addEventListener('change', filterData);
+    document.getElementById('filterEducation').addEventListener('change', filterData);
+    document.getElementById('filterOverdue').addEventListener('change', filterData);
+    document.getElementById('filterCustomerType').addEventListener('change', filterData);
+    document.getElementById('filterScene').addEventListener('change', filterData);
+</script>
+</body>
+</html>
